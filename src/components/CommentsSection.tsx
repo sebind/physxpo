@@ -4,12 +4,15 @@ import {
   BadgeCheck,
   CornerDownRight,
   Info,
+  Loader2,
   MessageSquare,
+  RefreshCw,
   Send,
   Trash2,
   User,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { postBoothComment } from '@/lib/engagement';
 import type { CommentWidgetConfig, Project, ProjectComment } from '@/lib/types';
 
 interface CommentNode extends ProjectComment {
@@ -142,14 +145,27 @@ function GiscusEmbed({
 export function CommentsSection({
   project,
   config,
+  engagementApiUrl = '',
+  sharedComments = [],
+  loadingSharedComments = false,
+  sharedCommentsError = null,
+  onRefreshSharedComments,
+  onSharedCommentAdded,
 }: {
   project: Project;
   config: CommentWidgetConfig;
+  engagementApiUrl?: string;
+  sharedComments?: ProjectComment[];
+  loadingSharedComments?: boolean;
+  sharedCommentsError?: string | null;
+  onRefreshSharedComments?: () => void;
+  onSharedCommentAdded?: (comment: ProjectComment) => void;
 }) {
   const useCusdis = config.provider === 'cusdis' && Boolean(config.cusdisAppId?.trim());
   const useGiscus =
     config.provider === 'giscus' &&
     Boolean(config.giscusRepo?.trim() && config.giscusRepoId?.trim() && config.giscusCategoryId?.trim());
+  const useSharedSheets = !useCusdis && !useGiscus && Boolean(engagementApiUrl.trim());
 
   const storageKey = `prophys_comments_${project.slug}`;
   const [localComments, setLocalComments] = useState<ProjectComment[]>([]);
@@ -157,31 +173,43 @@ export function CommentsSection({
   const [content, setContent] = useState('');
   const [asTeamMember, setAsTeamMember] = useState(false);
   const [replyingTo, setReplyingTo] = useState<ProjectComment | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     try {
       const savedName = localStorage.getItem('prophys_visitor_name');
       if (savedName) setAuthorName(savedName);
-      const raw = localStorage.getItem(storageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw) as ProjectComment[];
-        if (Array.isArray(parsed)) setLocalComments(parsed);
+      if (!useSharedSheets) {
+        const raw = localStorage.getItem(storageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as ProjectComment[];
+          if (Array.isArray(parsed)) setLocalComments(parsed);
+        }
       }
     } catch {
       // ignore storage restrictions
     }
-  }, [storageKey]);
+  }, [storageKey, useSharedSheets]);
 
-  const combinedComments = useMemo(
-    () => [...(project.initialComments || []), ...localComments],
-    [project.initialComments, localComments]
-  );
+  const combinedComments = useMemo(() => {
+    const dynamicList = useSharedSheets ? sharedComments : localComments;
+    const seen = new Set<string>();
+    const merged: ProjectComment[] = [];
+    for (const item of [...(project.initialComments || []), ...dynamicList]) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        merged.push(item);
+      }
+    }
+    return merged;
+  }, [project.initialComments, sharedComments, localComments, useSharedSheets]);
 
   const commentTree = useMemo(() => buildCommentTree(combinedComments), [combinedComments]);
 
-  const handleLocalSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
 
     const trimmedName = authorName.trim();
@@ -192,6 +220,37 @@ export function CommentsSection({
     }
     if (!trimmedContent) {
       setError('Please write your question or comment.');
+      return;
+    }
+
+    try {
+      localStorage.setItem('prophys_visitor_name', trimmedName);
+    } catch {
+      // ignore storage errors
+    }
+
+    if (useSharedSheets) {
+      setSubmitting(true);
+      try {
+        const saved = await postBoothComment(engagementApiUrl, {
+          slug: project.slug,
+          parentId: replyingTo ? replyingTo.id : null,
+          authorName: trimmedName,
+          content: trimmedContent,
+          isTeamReply: asTeamMember,
+        });
+        onSharedCommentAdded?.(saved);
+        setContent('');
+        setReplyingTo(null);
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? `Could not post comment: ${err.message}`
+            : 'Could not save your comment right now. Please try again.'
+        );
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
 
@@ -207,7 +266,6 @@ export function CommentsSection({
     const updated = [...localComments, nextItem];
     setLocalComments(updated);
     try {
-      localStorage.setItem('prophys_visitor_name', trimmedName);
       localStorage.setItem(storageKey, JSON.stringify(updated));
     } catch {
       // ignore storage errors
@@ -317,15 +375,34 @@ export function CommentsSection({
           </h2>
         </div>
 
-        <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-[#0f2942]">
-          <span className="h-2 w-2 rounded-full bg-emerald-500" />
-          <span>
-            {useCusdis
-              ? 'Live Guest Q&A (Cusdis)'
-              : useGiscus
-                ? 'Live GitHub Discussions (Giscus)'
-                : 'Visitor Q&A Board'}
-          </span>
+        <div className="flex items-center gap-2">
+          {useSharedSheets && onRefreshSharedComments && (
+            <button
+              type="button"
+              onClick={onRefreshSharedComments}
+              disabled={loadingSharedComments}
+              title="Refresh visitor comments"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:text-[#0f2942] disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 text-blue-700 ${loadingSharedComments ? 'animate-spin' : ''}`}
+              />
+              <span>Refresh</span>
+            </button>
+          )}
+
+          <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-[#0f2942]">
+            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            <span>
+              {useCusdis
+                ? 'Live Guest Q&A (Cusdis)'
+                : useGiscus
+                  ? 'Live GitHub Discussions (Giscus)'
+                  : useSharedSheets
+                    ? 'Live Shared Q&A'
+                    : 'Visitor Q&A Board'}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -349,14 +426,22 @@ export function CommentsSection({
           <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-blue-200/80 bg-blue-50/60 px-4 py-3 text-xs text-slate-700">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
             <p className="leading-relaxed">
-              Share your questions or feedback for the student team below. Notes posted here are
-              saved locally in this browser.
+              {useSharedSheets
+                ? 'Share your questions or feedback for the student team below. Comments and replies are saved and visible to all exhibition visitors.'
+                : 'Share your questions or feedback for the student team below. Connect a Google Sheet Web App URL in exhibition.json to share comments across all visitors.'}
             </p>
           </div>
 
+          {useSharedSheets && sharedCommentsError && (
+            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+              Could not load live comments right now ({sharedCommentsError}). Click Refresh to try
+              again.
+            </div>
+          )}
+
           <form
             id="qa-composer"
-            onSubmit={handleLocalSubmit}
+            onSubmit={handleSubmit}
             className="mt-5 rounded-xl border border-slate-200 bg-slate-50/80 p-5"
           >
             {replyingTo && (
@@ -441,16 +526,32 @@ export function CommentsSection({
             <div className="mt-3 flex justify-end">
               <button
                 type="submit"
-                className="inline-flex items-center gap-2 rounded-xl bg-[#0f2942] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#173a5c] sm:text-sm"
+                disabled={submitting}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0f2942] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#173a5c] disabled:cursor-wait disabled:opacity-70 sm:text-sm"
               >
-                <Send className="h-4 w-4" />
-                <span>{replyingTo ? 'Post Reply' : 'Post Comment'}</span>
+                {submitting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
+                <span>
+                  {submitting
+                    ? 'Posting...'
+                    : replyingTo
+                      ? 'Post Reply'
+                      : 'Post Comment'}
+                </span>
               </button>
             </div>
           </form>
 
           <div className="mt-6 space-y-4">
-            {commentTree.length === 0 ? (
+            {useSharedSheets && loadingSharedComments && commentTree.length === 0 ? (
+              <div className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/60 py-10 text-sm text-slate-500">
+                <Loader2 className="h-4 w-4 animate-spin text-blue-700" />
+                <span>Loading visitor comments...</span>
+              </div>
+            ) : commentTree.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 py-10 text-center text-sm text-slate-500">
                 No questions or comments yet. Be the first visitor to interact with this team!
               </div>

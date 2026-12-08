@@ -50,7 +50,18 @@ projects/
 2. In GitHub, open **Settings → Pages → Build and deployment → Source** and select **GitHub Actions**.
 3. [.github/workflows/deploy.yml](.github/workflows/deploy.yml) automatically runs `npm run build` (which syncs `./projects/` and exports `./out/`) and deploys to `https://<username>.github.io/<repo-name>/`.
 
-### Enable Free Multi-Visitor Q&A (Cusdis)
+### Enable Shared Visitor Comments & Live Applaud Counts (Google Sheets)
+1. Create a new Google Sheet (e.g., `PhysXpo Engagement`) and open **Extensions → Apps Script**.
+2. Paste the contents of [`scripts/google-apps-script/Code.gs`](scripts/google-apps-script/Code.gs) and click **Save**.
+3. Click **Deploy → New deployment → Web app**:
+   - **Execute as:** Me
+   - **Who has access:** Anyone
+4. Authorize and copy the generated Web App URL (`https://script.google.com/macros/s/.../exec`).
+5. Paste it into `projects/exhibition.json` as `"engagementApiUrl": "<your-url>"`, then commit and push to `main`.
+
+All visitor comments, replies, and applaud counts will sync live across all visitors and remain manageable directly from the `Comments` and `Applauds` tabs in your Google Sheet.
+
+### Alternative: Cusdis Q&A
 1. Sign up free at [cusdis.com](https://cusdis.com) and add your GitHub Pages site.
 2. Copy your `data-app-id`.
 3. In `projects/exhibition.json`, set `"provider": "cusdis"` and paste `"cusdisAppId": "<your-id>"`, then push to `main`.

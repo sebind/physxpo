@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  ArrowLeft,
   Download,
   ExternalLink,
   FileText,
@@ -187,11 +188,22 @@ export function PosterViewer({
           onClick={() => setLightboxOpen(false)}
         >
           <div
-            className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 text-slate-900 shadow-xs"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 text-slate-900 shadow-xs"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="font-editorial truncate text-sm font-bold text-[#0f2942]">
-              {projectTitle} — Poster Inspection
+            <div className="flex min-w-0 items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(false)}
+                aria-label="Back to booth"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[#0f2942] transition hover:border-blue-300 hover:bg-blue-50"
+              >
+                <ArrowLeft className="h-3.5 w-3.5 text-blue-700" />
+                <span>Back</span>
+              </button>
+              <div className="font-editorial truncate text-sm font-bold text-[#0f2942]">
+                {projectTitle} — Poster Inspection
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <button

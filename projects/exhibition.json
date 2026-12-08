@@ -5,8 +5,9 @@
   "institution": "PSG Institute of Advanced Studies, Coimbatore",
   "mentorName": "Dr. Sebin Devasia",
   "bannerText": "",
+  "engagementApiUrl": "https://script.google.com/macros/s/AKfycbyMqKkgZRmbbXF0PstJkS3oyOLhAEpJC9I0FAeUDWbJWl88jl5LdEOpWKHcDS1cI9o4/exec",
   "comments": {
-    "provider": "local",
+    "provider": "sheets",
     "cusdisAppId": "",
     "cusdisHost": "https://cusdis.com",
     "giscusRepo": "",

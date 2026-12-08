@@ -58,6 +58,7 @@ function run() {
     ).trim(),
     mentorName: String(rawSettings.mentorName || '').trim(),
     bannerText: String(rawSettings.bannerText || '').trim(),
+    engagementApiUrl: String(rawSettings.engagementApiUrl || '').trim(),
     comments: {
       provider: rawSettings.comments?.provider || 'local',
       cusdisAppId: String(rawSettings.comments?.cusdisAppId || '').trim(),

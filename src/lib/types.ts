@@ -35,7 +35,7 @@ export interface Project {
 }
 
 export interface CommentWidgetConfig {
-  provider: 'cusdis' | 'giscus' | 'local';
+  provider: 'sheets' | 'cusdis' | 'giscus' | 'local';
   cusdisAppId?: string;
   cusdisHost?: string;
   giscusRepo?: string;
@@ -51,6 +51,7 @@ export interface ExhibitionSettings {
   institution: string;
   mentorName: string;
   bannerText: string;
+  engagementApiUrl?: string;
   comments: CommentWidgetConfig;
 }
 
