@@ -47,6 +47,7 @@ export function ProjectRoomClient({
   const [applauded, setApplauded] = useState(false);
   const [applaudCount, setApplaudCount] = useState<number | null>(engagementApiUrl ? null : 0);
   const [applaudSaving, setApplaudSaving] = useState(false);
+  const [applaudError, setApplaudError] = useState<string | null>(null);
   const [sharedComments, setSharedComments] = useState<ProjectComment[]>([]);
   const [loadingEngagement, setLoadingEngagement] = useState(Boolean(engagementApiUrl));
   const [engagementError, setEngagementError] = useState<string | null>(null);
@@ -97,12 +98,17 @@ export function ProjectRoomClient({
       // ignore
     }
 
+    setSharedComments([]);
+    setApplaudError(null);
+    setEngagementError(null);
+
     if (!engagementApiUrl) {
       setApplaudCount(savedLocal ? 1 : 0);
       setLoadingEngagement(false);
       return;
     }
 
+    setApplaudCount(null);
     const controller = new AbortController();
     void loadSharedEngagement(controller.signal);
     return () => controller.abort();
@@ -110,6 +116,7 @@ export function ProjectRoomClient({
 
   const toggleApplause = async () => {
     if (applaudSaving) return;
+    setApplaudError(null);
 
     const prevApplauded = applauded;
     const prevCount = applaudCount;
@@ -145,6 +152,7 @@ export function ProjectRoomClient({
     } catch {
       setApplauded(prevApplauded);
       setApplaudCount(prevCount);
+      setApplaudError('Could not save applaud. Please try again.');
       try {
         localStorage.setItem(`prophys_applauded_${project.slug}`, prevApplauded ? '1' : '0');
       } catch {
@@ -213,38 +221,45 @@ export function ProjectRoomClient({
           </div>
 
           {/* Room Action Buttons */}
-          <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0">
-            <button
-              type="button"
-              aria-pressed={applauded}
-              disabled={applaudSaving}
-              onClick={toggleApplause}
-              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition disabled:cursor-wait disabled:opacity-80 sm:text-sm ${
-                applauded
-                  ? 'border-rose-200 bg-rose-50 text-rose-700'
-                  : 'border-slate-200 bg-white text-slate-700 hover:border-rose-200 hover:bg-rose-50/50 hover:text-rose-700'
-              }`}
-            >
-              <Heart className={`h-4 w-4 ${applauded ? 'fill-current text-rose-600' : ''}`} />
-              <span>{applauded ? 'Applauded' : 'Applaud Project'}</span>
-              <span
-                aria-label={`${applaudCount ?? 0} applauds`}
-                className={`inline-flex min-w-[1.5rem] items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
-                  applauded ? 'bg-rose-200/80 text-rose-800' : 'bg-slate-100 text-slate-700'
+          <div className="flex flex-col items-start gap-1.5 lg:shrink-0 lg:items-end">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                aria-pressed={applauded}
+                disabled={applaudSaving}
+                onClick={toggleApplause}
+                className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition disabled:cursor-wait disabled:opacity-80 sm:text-sm ${
+                  applauded
+                    ? 'border-rose-200 bg-rose-50 text-rose-700'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-rose-200 hover:bg-rose-50/50 hover:text-rose-700'
                 }`}
               >
-                {applaudCount === null ? '…' : applaudCount}
-              </span>
-            </button>
+                <Heart className={`h-4 w-4 ${applauded ? 'fill-current text-rose-600' : ''}`} />
+                <span>{applauded ? 'Applauded' : 'Applaud Project'}</span>
+                <span
+                  aria-label={`${applaudCount ?? 0} applauds`}
+                  className={`inline-flex min-w-[1.5rem] items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                    applauded ? 'bg-rose-200/80 text-rose-800' : 'bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  {applaudCount === null ? '…' : applaudCount}
+                </span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setShareOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#0f2942] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#173a5c] sm:text-sm"
-            >
-              <Share2 className="h-4 w-4" />
-              <span>Share Room</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setShareOpen(true)}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0f2942] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#173a5c] sm:text-sm"
+              >
+                <Share2 className="h-4 w-4" />
+                <span>Share Room</span>
+              </button>
+            </div>
+            {applaudError && (
+              <p role="alert" className="text-xs font-medium text-rose-700">
+                {applaudError}
+              </p>
+            )}
           </div>
         </div>
       </section>

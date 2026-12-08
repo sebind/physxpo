@@ -37,6 +37,12 @@ function run() {
 
   const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
   assert.ok(Array.isArray(catalog.projects) && catalog.projects.length > 0, 'Catalog has projects');
+  if (catalog.settings.engagementApiUrl) {
+    assert.ok(
+      /^https:\/\/.+/i.test(catalog.settings.engagementApiUrl),
+      'engagementApiUrl must be a valid https:// URL'
+    );
+  }
 
   const hallHtml = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8');
   assert.ok(hallHtml.includes(catalog.settings.title), 'Home page includes exhibition title');

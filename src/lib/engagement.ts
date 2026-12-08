@@ -1,6 +1,8 @@
 import type { ProjectComment } from './types';
 
 const VISITOR_ID_KEY = 'prophys_visitor_id';
+const REQUEST_TIMEOUT_MS = 15000;
+let memoryVisitorId: string | null = null;
 
 export interface BoothEngagementPayload {
   applaudCount: number;
@@ -12,20 +14,56 @@ export function isEngagementApiConfigured(apiUrl?: string): apiUrl is string {
   return Boolean(apiUrl && /^https:\/\/.+/i.test(apiUrl.trim()));
 }
 
+function generateVisitorId(): string {
+  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? `v_${crypto.randomUUID().replace(/-/g, '')}`
+    : `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
 export function getOrCreateVisitorId(): string {
   try {
     const existing = localStorage.getItem(VISITOR_ID_KEY);
     if (existing && /^[a-zA-Z0-9_-]{8,80}$/.test(existing)) {
+      memoryVisitorId = existing;
       return existing;
     }
-    const generated =
-      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-        ? `v_${crypto.randomUUID().replace(/-/g, '')}`
-        : `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+    const generated = memoryVisitorId || generateVisitorId();
+    memoryVisitorId = generated;
     localStorage.setItem(VISITOR_ID_KEY, generated);
     return generated;
   } catch {
-    return `v_anon_${Date.now().toString(36)}`;
+    if (!memoryVisitorId) {
+      memoryVisitorId = generateVisitorId();
+    }
+    return memoryVisitorId;
+  }
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  externalSignal?: AbortSignal
+): Promise<Response> {
+  const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (!externalSignal?.aborted && controller.signal.aborted) {
+      throw new Error('Request timed out. Please try again.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
   }
 }
 
@@ -40,12 +78,15 @@ export async function fetchBoothEngagement(
   url.searchParams.set('slug', slug);
   if (visitorId) url.searchParams.set('visitorId', visitorId);
 
-  const res = await fetch(url.toString(), {
-    method: 'GET',
-    redirect: 'follow',
-    cache: 'no-store',
-    signal,
-  });
+  const res = await fetchWithTimeout(
+    url.toString(),
+    {
+      method: 'GET',
+      redirect: 'follow',
+      cache: 'no-store',
+    },
+    signal
+  );
 
   if (!res.ok) {
     throw new Error(`Request failed (${res.status})`);
@@ -75,7 +116,7 @@ export async function setBoothApplaud(
   payload: { slug: string; visitorId: string; applauded: boolean }
 ): Promise<{ applauded: boolean; applaudCount: number }> {
   // Use text/plain to avoid CORS preflight (OPTIONS) which Apps Script Web Apps do not support
-  const res = await fetch(apiUrl.trim(), {
+  const res = await fetchWithTimeout(apiUrl.trim(), {
     method: 'POST',
     redirect: 'follow',
     headers: {
@@ -122,7 +163,7 @@ export async function postBoothComment(
   }
 ): Promise<ProjectComment> {
   // Use text/plain to avoid CORS preflight (OPTIONS) which Apps Script Web Apps do not support
-  const res = await fetch(apiUrl.trim(), {
+  const res = await fetchWithTimeout(apiUrl.trim(), {
     method: 'POST',
     redirect: 'follow',
     headers: {

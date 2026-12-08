@@ -177,6 +177,9 @@ export function CommentsSection({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    setReplyingTo(null);
+    setContent('');
+    setError(null);
     try {
       const savedName = localStorage.getItem('prophys_visitor_name');
       if (savedName) setAuthorName(savedName);
@@ -185,6 +188,8 @@ export function CommentsSection({
         if (raw) {
           const parsed = JSON.parse(raw) as ProjectComment[];
           if (Array.isArray(parsed)) setLocalComments(parsed);
+        } else {
+          setLocalComments([]);
         }
       }
     } catch {
